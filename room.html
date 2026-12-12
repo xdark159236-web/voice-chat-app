@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice World Room</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10101c;color:white;font-family:Arial}
+header{background:#202039;padding:20px;display:flex;justify-content:space-between}
+h3{color:#b49aff}
+button{border:0;border-radius:12px;padding:13px;color:white;background:#916cff}
+.info{text-align:center;padding:20px}
+.seats{display:grid;grid-template-columns:repeat(4,1fr);gap:25px 8px;padding:20px 10px}
+.seat{text-align:center;cursor:pointer}
+.avatar{width:60px;height:60px;border-radius:50%;background:#292943;border:2px solid #916cff;margin:auto;display:grid;place-items:center;font-size:25px}
+.seat small{display:block;margin-top:9px;color:#ddd;font-size:12px}
+.controls{position:fixed;bottom:0;width:100%;background:#202039;display:flex;justify-content:space-around;padding:16px 5px;gap:5px}
+#mic{background:#916cff}
+#gift{background:#d34c9c}
+#leave{background:#d94b58}
+</style>
+</head>
+<body>
+
+<header>
+<button id="leave">خروج</button>
+<h3>🎙️ VOICE WORLD</h3>
+</header>
+
+<div class="info">
+<h2>👑 سهرة الأصدقاء</h2>
+<p>أهلاً بيكم في أجمل غرفة ❤️</p>
+<p>🟢 غرفة مفتوحة</p>
+</div>
+
+<h3 style="text-align:center">🎤 مقاعد المايكات</h3>
+<div class="seats" id="seats"></div>
+
+<div class="controls">
+<button id="mic">🎙️ فتح المايك</button>
+<button id="gift">🎁 هدية</button>
+<button onclick="alert('قريباً قائمة الأعضاء')">👥 الأعضاء</button>
+</div>
+
+<script>
+const seats=document.getElementById('seats');
+let occupied=[true,false,false,false,false,false,false,false];
+
+function drawSeats(){
+ seats.innerHTML='';
+ occupied.forEach((taken,i)=>{
+  let div=document.createElement('div');
+  div.className='seat';
+  div.innerHTML=`
+   <div class="avatar">${taken?(i===0?'👑':'👤'):'🔒'}</div>
+   <small>${i===0?'أنت':taken?'عضو':'مقعد '+(i+1)}</small>`;
+  div.onclick=()=>{
+   if(i===0)return;
+   occupied[i]=!occupied[i];
+   drawSeats();
+  };
+  seats.appendChild(div);
+ });
+}
+drawSeats();
+
+let micOn=false;
+let stream=null;
+
+document.getElementById('mic').onclick=async()=>{
+ const btn=document.getElementById('mic');
+ if(!micOn){
+  try{
+   stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   micOn=true;
+   btn.textContent='🔇 إغلاق المايك';
+   alert('تم تشغيل الميكروفون على جهازك 🎙️');
+  }catch(e){
+   alert('لم نستطع تشغيل الميكروفون. تأكد من السماح بإذن الميكروفون.');
+  }
+ }else{
+  stream.getTracks().forEach(track=>track.stop());
+  stream=null;
+  micOn=false;
+  btn.textContent='🎙️ فتح المايك';
+ }
+};
+
+document.getElementById('gift').onclick=()=>{
+ alert('🎁 نظام الهدايا قريباً!');
+};
+
+document.getElementById('leave').onclick=()=>{
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ location.href='index.html';
+};
+</script>
+</body>
+</html>
