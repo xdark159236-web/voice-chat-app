@@ -4,98 +4,249 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Voice World Room</title>
+<title>SemsemA Chat - DS</title>
+
+<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#10101c;color:white;font-family:Arial}
-header{background:#202039;padding:20px;display:flex;justify-content:space-between}
-h3{color:#b49aff}
-button{border:0;border-radius:12px;padding:13px;color:white;background:#916cff}
+body{
+ margin:0;background:#10091d;color:white;
+ font-family:Arial;padding-bottom:100px
+}
+header{
+ padding:20px;background:linear-gradient(135deg,#24094b,#7717b8);
+ display:flex;justify-content:space-between;align-items:center
+}
+h3{color:#e9b5ff}
 .info{text-align:center;padding:20px}
-.seats{display:grid;grid-template-columns:repeat(4,1fr);gap:25px 8px;padding:20px 10px}
-.seat{text-align:center;cursor:pointer}
-.avatar{width:60px;height:60px;border-radius:50%;background:#292943;border:2px solid #916cff;margin:auto;display:grid;place-items:center;font-size:25px}
-.seat small{display:block;margin-top:9px;color:#ddd;font-size:12px}
-.controls{position:fixed;bottom:0;width:100%;background:#202039;display:flex;justify-content:space-around;padding:16px 5px;gap:5px}
-#mic{background:#916cff}
-#gift{background:#d34c9c}
+#status{color:#ffc86b;font-size:14px}
+.seats{
+ display:grid;grid-template-columns:repeat(4,1fr);
+ gap:25px 8px;padding:20px 10px
+}
+.seat{text-align:center;min-width:0}
+.avatar{
+ width:58px;height:58px;border-radius:50%;
+ background:#292943;border:2px solid #916cff;
+ margin:auto;display:grid;place-items:center;font-size:24px
+}
+.seat small{
+ display:block;margin-top:8px;color:#ddd;
+ font-size:11px;overflow-wrap:anywhere
+}
+.controls{
+ position:fixed;bottom:0;width:100%;
+ background:#202039;display:flex;
+ justify-content:space-around;padding:15px 5px;gap:6px
+}
+button{
+ border:0;border-radius:12px;padding:13px 10px;
+ color:white;background:#916cff;font-weight:bold
+}
+#mic{background:#a33be0}
 #leave{background:#d94b58}
+#join{background:#168c68}
 </style>
 </head>
+
 <body>
 
 <header>
 <button id="leave">خروج</button>
-<h3>🎙️ VOICE WORLD</h3>
+<h3>👑 SemsemA Chat</h3>
 </header>
 
 <div class="info">
-<h2>👑 سهرة الأصدقاء</h2>
-<p>أهلاً بيكم في أجمل غرفة ❤️</p>
-<p>🟢 غرفة مفتوحة</p>
+<h2>🎙️ سهرة الأصدقاء</h2>
+<p>أهلاً بيكم في غرفتنا ❤️</p>
+<p id="status">غير متصل</p>
+<p id="count">الأعضاء: 0 / 20</p>
 </div>
 
 <h3 style="text-align:center">🎤 مقاعد المايكات</h3>
 <div class="seats" id="seats"></div>
 
 <div class="controls">
-<button id="mic">🎙️ فتح المايك</button>
-<button id="gift">🎁 هدية</button>
-<button onclick="alert('قريباً قائمة الأعضاء')">👥 الأعضاء</button>
+<button id="join">دخول الغرفة</button>
+<button id="mic" disabled>🎙️ فتح المايك</button>
 </div>
 
 <script>
-const seats=document.getElementById('seats');
-let occupied=[true,false,false,false,false,false,false,false];
+const TOKEN_SERVER_ID = "semsemchat-13b2lk";
+const ROOM_NAME = "semsema-lobby";
 
-function drawSeats(){
- seats.innerHTML='';
- occupied.forEach((taken,i)=>{
-  let div=document.createElement('div');
-  div.className='seat';
-  div.innerHTML=`
-   <div class="avatar">${taken?(i===0?'👑':'👤'):'🔒'}</div>
-   <small>${i===0?'أنت':taken?'عضو':'مقعد '+(i+1)}</small>`;
-  div.onclick=()=>{
-   if(i===0)return;
-   occupied[i]=!occupied[i];
-   drawSeats();
-  };
-  seats.appendChild(div);
- });
-}
-drawSeats();
+let room = null;
+let micOn = false;
+let myName = prompt("اكتب اسمك في الغرفة") || "عضو جديد";
 
-let micOn=false;
-let stream=null;
+const seats = document.getElementById("seats");
+const statusText = document.getElementById("status");
+const countText = document.getElementById("count");
+const joinBtn = document.getElementById("join");
+const micBtn = document.getElementById("mic");
 
-document.getElementById('mic').onclick=async()=>{
- const btn=document.getElementById('mic');
- if(!micOn){
-  try{
-   stream=await navigator.mediaDevices.getUserMedia({audio:true});
-   micOn=true;
-   btn.textContent='🔇 إغلاق المايك';
-   alert('تم تشغيل الميكروفون على جهازك 🎙️');
-  }catch(e){
-   alert('لم نستطع تشغيل الميكروفون. تأكد من السماح بإذن الميكروفون.');
+function renderSeats(){
+ if(!room) return;
+
+ const people = [
+  room.localParticipant,
+  ...Array.from(room.remoteParticipants.values())
+ ];
+
+ seats.innerHTML = "";
+
+ for(let i=0;i<20;i++){
+  const person = people[i];
+  const div = document.createElement("div");
+  div.className = "seat";
+
+  if(person){
+   const isMe = person === room.localParticipant;
+   const name = isMe ? myName : person.identity;
+   const isSpeaking = person.isSpeaking;
+   const micEnabled = person.isMicrophoneEnabled;
+
+   div.innerHTML = `
+    <div class="avatar">
+     ${isSpeaking ? "🔊" : (micEnabled ? "🎙️" : "👤")}
+    </div>
+    <small>${isMe ? "أنت" : name}</small>
+   `;
+  }else{
+   div.innerHTML = `
+    <div class="avatar">🔒</div>
+    <small>مقعد ${i+1}</small>
+   `;
   }
- }else{
-  stream.getTracks().forEach(track=>track.stop());
-  stream=null;
-  micOn=false;
-  btn.textContent='🎙️ فتح المايك';
+
+  seats.appendChild(div);
  }
-};
 
-document.getElementById('gift').onclick=()=>{
- alert('🎁 نظام الهدايا قريباً!');
-};
+ countText.textContent =
+  "الأعضاء: " + people.length + " / 20";
+}
 
-document.getElementById('leave').onclick=()=>{
- if(stream)stream.getTracks().forEach(t=>t.stop());
- location.href='index.html';
-};
+async function joinRoom(){
+ try{
+  if(!window.LivekitClient){
+   throw new Error("لم يتم تحميل مكتبة LiveKit");
+  }
+
+  statusText.textContent = "جاري الاتصال...";
+
+  const tokenSource =
+   LivekitClient.TokenSource.developmentTokenServer(
+    TOKEN_SERVER_ID
+   );
+
+  const credentials = await tokenSource.fetch({
+   roomName: ROOM_NAME
+  });
+
+  room = new LivekitClient.Room();
+
+  room.on(
+   LivekitClient.RoomEvent.TrackSubscribed,
+   (track, publication, participant)=>{
+    if(track.kind === "audio"){
+     const audio = track.attach();
+     audio.autoplay = true;
+     document.body.appendChild(audio);
+    }
+    renderSeats();
+   }
+  );
+
+  room.on(
+   LivekitClient.RoomEvent.TrackUnsubscribed,
+   (track)=>{
+    track.detach().forEach(element=>element.remove());
+    renderSeats();
+   }
+  );
+
+  room.on(
+   LivekitClient.RoomEvent.ParticipantConnected,
+   renderSeats
+  );
+
+  room.on(
+   LivekitClient.RoomEvent.ParticipantDisconnected,
+   renderSeats
+  );
+
+  room.on(
+   LivekitClient.RoomEvent.ActiveSpeakersChanged,
+   renderSeats
+  );
+
+  await room.connect(
+   credentials.serverUrl,
+   credentials.participantToken
+  );
+
+  statusText.textContent = "🟢 متصل بالغرفة";
+  joinBtn.disabled = true;
+  joinBtn.textContent = "تم الدخول";
+  micBtn.disabled = false;
+  renderSeats();
+
+ }catch(error){
+  console.error(error);
+  statusText.textContent = "فشل الاتصال: " + error.message;
+  alert("حصلت مشكلة في الاتصال. تأكد من الإنترنت وحاول مرة أخرى.");
+ }
+}
+
+async function toggleMic(){
+ try{
+  if(!room) return;
+
+  micOn = !micOn;
+
+  await room.localParticipant.setMicrophoneEnabled(micOn);
+
+  micBtn.textContent = micOn
+   ? "🔇 إغلاق المايك"
+   : "🎙️ فتح المايك";
+
+  renderSeats();
+
+ }catch(error){
+  micOn = false;
+  micBtn.textContent = "🎙️ فتح المايك";
+  alert("تأكد من السماح للمتصفح باستخدام الميكروفون.");
+ }
+}
+
+async function leaveRoom(){
+ try{
+  if(room){
+   await room.disconnect();
+  }
+ }catch(e){}
+
+ location.href = "index.html";
+}
+
+joinBtn.onclick = joinRoom;
+micBtn.onclick = toggleMic;
+document.getElementById("leave").onclick = leaveRoom;
+
+renderEmptySeats();
+
+function renderEmptySeats(){
+ seats.innerHTML = "";
+ for(let i=1;i<=20;i++){
+  const div = document.createElement("div");
+  div.className = "seat";
+  div.innerHTML =
+   `<div class="avatar">🔒</div><small>مقعد ${i}</small>`;
+  seats.appendChild(div);
+ }
+}
 </script>
+
 </body>
 </html>
